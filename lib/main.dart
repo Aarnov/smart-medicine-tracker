@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:smart_medicine_tracker/models/medication_log.dart';
 import 'package:smart_medicine_tracker/services/notification_service.dart';
 
 import 'core/theme.dart';
@@ -12,17 +13,18 @@ import 'screens/dashboard/dashboard_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  
-  // 1. Initialize Hive & Adapters
   await Hive.initFlutter();
-  Hive.registerAdapter(TimeOfDayAdapter());
-  Hive.registerAdapter(MedicationAdapter());
-  Hive.registerAdapter(UserAdapter());
 
-  // 2. Pre-open the boxes to make data instantly available to our providers
+  // 1. Register Adapters
+  Hive.registerAdapter(MedicationAdapter());    // ID 0
+  Hive.registerAdapter(TimeOfDayAdapter());     // ID 1
+  Hive.registerAdapter(MedicationLogAdapter()); // ID 2
+  Hive.registerAdapter(UserAdapter());          // ID 3
+
+  // 2. Open Boxes
+  await Hive.openBox<Medication>('medications');
+  await Hive.openBox<MedicationLog>('logs');
   await Hive.openBox<User>('userBox');
-  await Hive.openBox<Medication>('medicationsBox');
 
   runApp(const ProviderScope(child: SmartMedsApp()));
 }

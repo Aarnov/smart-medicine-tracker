@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_medicine_tracker/providers/user_provider.dart';
+import 'package:smart_medicine_tracker/screens/medication/add_medication_screen.dart';
+import 'package:smart_medicine_tracker/screens/medication_detail_screen.dart';
+import 'package:smart_medicine_tracker/screens/report_screen.dart';
 import 'package:smart_medicine_tracker/services/notification_service.dart';
 import '../../providers/medication_provider.dart';
-import '../medication/add_medication_screen.dart';
+import '../../models/medication.dart';
+
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -16,10 +20,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await NotificationService.initialize();
       final meds = ref.read(medicationProvider);
       await NotificationService.scheduleAll(meds);
+
+      ref.listen(medicationProvider, (previous, next) async {
+        await NotificationService.scheduleAll(next);
+      });
     });
   }
 
@@ -28,6 +37,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (hour < 12) return 'Good Morning';
     if (hour < 17) return 'Good Afternoon';
     return 'Good Evening';
+  }
+
+  String _getFrequencyLabel(Medication med) {
+    switch (med.frequencyType) {
+      case FrequencyType.daily: return 'DAILY';
+      case FrequencyType.specificDays:
+        final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        if (med.specificDays.isEmpty) return 'NO DAYS';
+        if (med.specificDays.length <= 3) {
+          return med.specificDays.map((d) => days[d - 1]).join(', ').toUpperCase();
+        }
+        return '${med.specificDays.length} DAYS/WK';
+      case FrequencyType.dateRange:
+        if (med.startDate != null && med.endDate != null) {
+          return '${med.startDate!.day}/${med.startDate!.month} - ${med.endDate!.day}/${med.endDate!.month}';
+        }
+        return 'TEMP RANGE';
+      case FrequencyType.asNeeded: return 'AS NEEDED';
+    }
   }
 
   @override
@@ -41,7 +69,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
-            // Header
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
@@ -51,59 +78,53 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          _getGreeting(),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                        Text(_getGreeting(), style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
                         const SizedBox(height: 4),
-                        Text(
-                          user?.name ?? 'Health Hero',
-                          style: theme.textTheme.displaySmall?.copyWith(
-                            fontSize: 28,
-                          ),
-                        ),
+                        Text(user?.name ?? 'Health Hero', style: theme.textTheme.displaySmall?.copyWith(fontSize: 28)),
                       ],
+                      
                     ),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Icon(
-                        Icons.person_outline_rounded,
-                        color: theme.colorScheme.primary,
-                        size: 28,
-                      ),
-                    ),
+                    
+                    // Look for this section in your CustomScrollView -> SliverToBoxAdapter
+GestureDetector(
+  onTap: () {
+    // 📊 Navigate to the Report Screen when profile icon is clicked
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const ReportScreen()),
+    );
+  },
+  child: Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+      color: theme.colorScheme.primary.withOpacity(0.05), // Added slight background for better UI
+    ),
+    child: Icon(
+      Icons.person_outline_rounded, 
+      color: theme.colorScheme.primary, 
+      size: 28,
+    ),
+  ),
+),
                   ],
                 ),
               ),
             ),
-
-            // Stat Strip
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: _buildStatStrip(theme, medications),
               ),
             ),
-
             const SliverToBoxAdapter(child: SizedBox(height: 32)),
-
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                child: Text(
-                  'Your Medications',
-                  style: theme.textTheme.titleMedium?.copyWith(fontSize: 18),
-                ),
+                child: Text('Your Medications', style: theme.textTheme.titleMedium?.copyWith(fontSize: 18)),
               ),
             ),
-
-            // Dynamic List or Empty State
             if (medications.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -111,18 +132,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
-                        Icons.medication_outlined,
-                        size: 64,
-                        color: Color(0xFFE2E8F0),
-                      ),
+                      const Icon(Icons.medication_outlined, size: 64, color: Color(0xFFE2E8F0)),
                       const SizedBox(height: 16),
-                      Text(
-                        'No medications added yet',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: const Color(0xFF64748B),
-                        ),
-                      ),
+                      Text('No medications added yet', style: theme.textTheme.titleMedium?.copyWith(color: const Color(0xFF64748B))),
                     ],
                   ),
                 ),
@@ -137,109 +149,107 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(12),
-                                          decoration: BoxDecoration(
-                                            color: theme.colorScheme.primary.withOpacity(0.1),
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          child: Icon(Icons.medication_rounded, color: theme.colorScheme.primary),
-                                        ),
-                                        const SizedBox(width: 16),
-                                        Column(
+                          clipBehavior: Clip.antiAlias, // Important for InkWell ripple
+                          child: InkWell(
+                            onTap: () {
+                              Navigator.push(context, MaterialPageRoute(builder: (context) => MedicationDetailScreen(medId: med.id)));
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.all(16.0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Row(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Text(med.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                                            const SizedBox(height: 4),
-                                            Row(
-                                              children: [
-                                                _Badge(text: med.type.name.toUpperCase(), theme: theme),
-                                                const SizedBox(width: 8),
-                                                _Badge(
-                                                  text: 'Stock: ${med.inventoryCount}',
-                                                  theme: theme,
-                                                  isWarning: med.inventoryCount <= 5,
-                                                ),
-                                              ],
+                                            Container(
+                                              padding: const EdgeInsets.all(12),
+                                              decoration: BoxDecoration(
+                                                color: theme.colorScheme.primary.withOpacity(0.1),
+                                                borderRadius: BorderRadius.circular(12),
+                                              ),
+                                              child: Icon(Icons.medication_rounded, color: theme.colorScheme.primary),
+                                            ),
+                                            const SizedBox(width: 16),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(med.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                                                  const SizedBox(height: 8),
+                                                  // 👉 Wrap prevents horizontal overflow
+                                                  Wrap(
+                                                    spacing: 6,
+                                                    runSpacing: 6,
+                                                    children: [
+                                                      _Badge(text: med.type.name.toUpperCase(), theme: theme),
+                                                      _Badge(text: _getFrequencyLabel(med), theme: theme),
+                                                      _Badge(text: 'Stock: ${med.inventoryCount}', theme: theme, isWarning: med.inventoryCount <= 5),
+                                                    ],
+                                                  ),
+                                                ],
+                                              ),
                                             ),
                                           ],
                                         ),
-                                      ],
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.delete_outline, color: Color(0xFF94A3B8)),
-                                      onPressed: () async {
-                                        await NotificationService.cancelMedication(med.id);
-                                        ref.read(medicationProvider.notifier).deleteMedication(med.id);
-                                      },
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 16),
-                                const Divider(color: Color(0xFFF1F5F9), height: 1),
-                                const SizedBox(height: 12),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.access_time_filled, size: 16, color: Color(0xFF64748B)),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          med.scheduledTimes.isNotEmpty
-                                              ? 'Next: ${med.scheduledTimes.first.format(context)}'
-                                              : 'No time set',
-                                          style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600),
-                                        ),
-                                      ],
-                                    ),
-                                    ElevatedButton.icon(
-                                      onPressed: med.inventoryCount > 0
-                                          ? () async {
-                                              ref.read(medicationProvider.notifier).takeMedication(med.id);
-
-                                              final updatedMeds = ref.read(medicationProvider);
-                                              final updatedMed = updatedMeds.firstWhere(
-                                                  (m) => m.id == med.id,
-                                                  orElse: () => med);
-                                              await NotificationService.scheduleMedication(updatedMed);
-
-                                              if (context.mounted) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text('Logged ${med.name}'),
-                                                    backgroundColor: theme.colorScheme.primary,
-                                                    duration: const Duration(seconds: 2),
-                                                    behavior: SnackBarBehavior.floating,
-                                                  ),
-                                                );
-                                              }
-                                            }
-                                          : null,
-                                      icon: const Icon(Icons.check_circle_outline, size: 18),
-                                      label: const Text('Take Now', style: TextStyle(fontWeight: FontWeight.bold)),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: theme.colorScheme.primary.withOpacity(0.1),
-                                        foregroundColor: theme.colorScheme.primary,
-                                        elevation: 0,
-                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+                                  const Divider(color: Color(0xFFF1F5F9), height: 1),
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Row(
+                                          children: [
+                                            const Icon(Icons.access_time_filled, size: 16, color: Color(0xFF64748B)),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                med.frequencyType == FrequencyType.asNeeded 
+                                                    ? 'As Needed'
+                                                    : med.scheduledTimes.isNotEmpty
+                                                        ? 'Next: ${med.scheduledTimes.first.format(context)}'
+                                                        : 'No time set',
+                                                style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      ElevatedButton.icon(
+                                        onPressed: med.inventoryCount > 0
+                                            ? () async {
+                                                ref.read(medicationProvider.notifier).takeMedication(med.id);
+                                                if (context.mounted) {
+                                                  ScaffoldMessenger.of(context).showSnackBar(
+                                                    SnackBar(content: Text('Logged ${med.name}'), backgroundColor: theme.colorScheme.primary),
+                                                  );
+                                                }
+                                              }
+                                            : null,
+                                        icon: const Icon(Icons.check_circle_outline, size: 18),
+                                        label: const Text('Take Now', style: TextStyle(fontWeight: FontWeight.bold)),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: theme.colorScheme.primary.withOpacity(0.1),
+                                          foregroundColor: theme.colorScheme.primary,
+                                          elevation: 0,
+                                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -255,10 +265,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const AddMedicationScreen()),
-          );
+          Navigator.push(context, MaterialPageRoute(builder: (context) => const AddEditMedicationScreen()));
         },
         backgroundColor: theme.colorScheme.primary,
         foregroundColor: Colors.white,
@@ -280,29 +287,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
+          BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 20, offset: const Offset(0, 10)),
         ],
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          _StatItem(
-            value: totalTracked.toString(),
-            label: 'Tracked',
-            icon: Icons.medication_rounded,
-            color: theme.colorScheme.primary,
-          ),
+          _StatItem(value: totalTracked.toString(), label: 'Tracked', icon: Icons.medication_rounded, color: theme.colorScheme.primary),
           Container(height: 40, width: 1, color: const Color(0xFFE2E8F0)),
-          _StatItem(
-            value: lowStock.toString(),
-            label: 'Low Stock',
-            icon: Icons.warning_amber_rounded,
-            color: const Color(0xFFF59E0B),
-          ),
+          _StatItem(value: lowStock.toString(), label: 'Low Stock', icon: Icons.warning_amber_rounded, color: const Color(0xFFF59E0B)),
         ],
       ),
     );
@@ -315,12 +308,7 @@ class _StatItem extends StatelessWidget {
   final IconData icon;
   final Color color;
 
-  const _StatItem({
-    required this.value,
-    required this.label,
-    required this.icon,
-    required this.color,
-  });
+  const _StatItem({required this.value, required this.label, required this.icon, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -332,24 +320,11 @@ class _StatItem extends StatelessWidget {
           children: [
             Icon(icon, size: 16, color: color),
             const SizedBox(width: 8),
-            Text(
-              value,
-              style: theme.textTheme.displaySmall?.copyWith(
-                fontSize: 24,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
+            Text(value, style: theme.textTheme.displaySmall?.copyWith(fontSize: 24, color: theme.colorScheme.onSurface)),
           ],
         ),
         const SizedBox(height: 4),
-        Text(
-          label.toUpperCase(),
-          style: theme.textTheme.bodySmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1,
-            color: const Color(0xFF64748B),
-          ),
-        ),
+        Text(label.toUpperCase(), style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 1, color: const Color(0xFF64748B))),
       ],
     );
   }
@@ -360,11 +335,7 @@ class _Badge extends StatelessWidget {
   final ThemeData theme;
   final bool isWarning;
 
-  const _Badge({
-    required this.text,
-    required this.theme,
-    this.isWarning = false,
-  });
+  const _Badge({required this.text, required this.theme, this.isWarning = false});
 
   @override
   Widget build(BuildContext context) {
@@ -376,14 +347,7 @@ class _Badge extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: color.withOpacity(0.2)),
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
+      child: Text(text, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
     );
   }
 }

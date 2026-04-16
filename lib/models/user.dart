@@ -15,7 +15,7 @@ class User {
 // --- HIVE ADAPTER ---
 class UserAdapter extends TypeAdapter<User> {
   @override
-  final int typeId = 2; // IDs 0 and 1 are used by Medication and TimeOfDay
+  final int typeId = 3; // IDs 0 and 1 are used by Medication and TimeOfDay
 
   @override
   User read(BinaryReader reader) {
